@@ -14,13 +14,23 @@ BarLuma lives in the **menu bar**, near the clock and battery. It has no Dock ic
 
 ## Customize the readings
 
-Use the switches in the dashboard or Settings to show or hide Network, CPU, RAM and Weather. Drag the dashboard's title bar to move it. The close button dismisses it while monitoring continues. Settings offers 2-, 3-, 5- or 10-second refresh intervals and an optional Open at login switch. Slower intervals reduce polling overhead.
+Use the switches in the dashboard or Settings to show or hide Network, CPU, RAM and Weather. Drag the dashboard's title bar to move it. The close button dismisses it while monitoring continues. Settings offers 10-, 30- or 60-second refresh intervals in on-demand mode, plus 2-, 3- and 5-second options in continuous mode and an optional Open at login switch. Slower intervals reduce polling overhead while sampling is active.
+
+**On-demand mode** is on by default in **Settings → Dashboard**. Local readings update every 10 seconds by default while the dashboard is open, and pause when the display sleeps. The menu bar keeps the last readings when you close it and shows a pause message when you hover. CPU and network need two samples before a fresh rate appears. Weather refreshes when you open the dashboard if its last reading is at least 15 minutes old, or when you refresh it manually. History and traffic totals cover only the time spent monitoring. Turn off On-demand mode to keep readings live in the background.
+
+## Dashboard device status
+
+Device status, memory details, thermal status, history and daily traffic totals are enabled by default. In **Settings → Dashboard**, choose which readings to keep. BarLuma honors choices you already saved. Sustained CPU load means BarLuma measured at least 85% CPU for a minute. The memory and thermal readings report the status macOS provides. Memory details adds RAM used, compressed memory and swap. A reading may show as unavailable if macOS does not provide it.
+
+Enable CPU, Memory or Network history separately. Expand each graph in the dashboard to see up to the last hour. History stays in memory, has gaps when sampling pauses, and clears when you turn off its switch or quit BarLuma.
+
+Daily network totals counts traffic observed while the option is enabled. The total resets at the start of the local day, is saved on this Mac, and clears when you turn the option off.
 
 ## Weather and location
 
 Allow the macOS location prompt for automatic weather. If permission was denied, manage it in **System Settings → Privacy & Security → Location Services**. To avoid automatic location, turn off **Use my location automatically**, search for a city and select a result. Switching modes clears the previous location selection.
 
-Conditions refresh about every 15 minutes. Use the refresh button in Settings to retry after a connection problem. Out-of-date weather is marked unavailable; an icon alone does not guarantee a fresh report. Temperature is currently Celsius. Weather represents model-based local conditions and may differ from what you see outside.
+With background updates enabled, conditions refresh about every 15 minutes. Use the refresh button in Settings to retry after a connection problem. Out-of-date weather is marked unavailable; an icon alone does not guarantee a fresh report. Temperature is currently Celsius. Weather represents model-based local conditions and may differ from what you see outside.
 
 Automatic locations are not saved by BarLuma. Fixed-city preferences are stored locally. Weather providers receive rounded coordinates and the connection's IP address. [Full privacy notice](../PRIVACY.md).
 

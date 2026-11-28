@@ -2,7 +2,7 @@
 
 Effective 31 October 2026.
 
-BarLuma has no advertising, analytics, accounts, remote control, packet capture or listening server. CPU, RAM and network byte counters are read locally and are not uploaded.
+BarLuma has no advertising, analytics, accounts, remote control, packet capture or listening server. CPU, RAM, thermal status and network byte counters are read locally and are not uploaded. Optional history stays in memory for up to one hour. Optional daily network totals are saved locally for the current day and cleared when the option is turned off.
 
 **Check for Updates…** opens the project's GitHub Releases page in your browser. BarLuma does not poll GitHub in the background, download executables or install updates. GitHub/browser privacy settings apply when you visit that page.
 

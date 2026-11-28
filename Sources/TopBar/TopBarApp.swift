@@ -49,19 +49,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func updateItems() {
         let prefs = model.preferences
+        let paused = model.menuReadingsPaused ? "\nOn demand · open the dashboard to update" : ""
         if let button = item("network", enabled: prefs.network)?.button {
             setTitle(" ↓\(DisplayFormat.rate(model.download)) ↑\(DisplayFormat.rate(model.upload)) Mbps ", button: button)
-            button.toolTip = "Download / upload · megabits per second\n\(model.interface ?? "No active connection")"
+            button.toolTip = "Download / upload · megabits per second\n\(model.interface ?? "No active connection")" + paused
             button.setAccessibilityLabel("Download \(DisplayFormat.rate(model.download)), upload \(DisplayFormat.rate(model.upload)) megabits per second")
         }
         if let button = item("cpu", enabled: prefs.cpu)?.button {
             setTitle(" CPU \(DisplayFormat.percent(model.cpu)) ", button: button)
-            button.toolTip = "CPU utilization across all cores"
+            button.toolTip = "CPU utilization across all cores" + paused
             button.setAccessibilityLabel("CPU \(DisplayFormat.percent(model.cpu))")
         }
         if let button = item("memory", enabled: prefs.memory)?.button {
             setTitle(" RAM \(DisplayFormat.percent(model.memory?.percent)) ", button: button)
-            button.toolTip = "Physical memory used: apps, wired and compressed"
+            button.toolTip = "Physical memory used: apps, wired and compressed" + paused
             button.setAccessibilityLabel("Memory \(DisplayFormat.percent(model.memory?.percent))")
         }
         if let button = item("weather", enabled: prefs.weather)?.button {
@@ -72,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             button.imagePosition = .imageLeading
             setTitle(prefs.temperature ? model.weather.flatMap { $0.isStale ? nil : " \($0.temperatureText) " } ?? " — " : "", button: button)
-            button.toolTip = "\(prefs.location?.label ?? "Choose a weather location")\n\(condition?.description ?? "Weather unavailable or out of date")\nWeather data by Open-Meteo"
+            button.toolTip = "\(prefs.location?.label ?? "Choose a weather location")\n\(condition?.description ?? "Weather unavailable or out of date")\nWeather data by Open-Meteo" + paused
             button.setAccessibilityLabel(button.toolTip)
         }
         if let button = item("settings", enabled: !prefs.network && !prefs.cpu && !prefs.memory && !prefs.weather)?.button {
@@ -105,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.setFrame(frame, display: false)
         dashboardPanel = panel
         panel.makeKeyAndOrderFront(nil)
+        model.setDashboardVisible(true)
     }
 
     private func showSettings() {
@@ -137,7 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if window === dashboardPanel {
             dashboardPanel?.contentViewController = nil
             dashboardPanel = nil
+            model.setDashboardVisible(false)
         } else if window === settingsWindow {
+            model.settingsDidClose()
             settingsWindow?.contentViewController = nil
             settingsWindow = nil
         } else if window === aboutWindow {

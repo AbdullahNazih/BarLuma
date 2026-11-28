@@ -21,6 +21,39 @@ private func assertRejected<T>(_ operation: () throws -> T, file: StaticString =
 }
 
 final class TopBarTests {
+    func testExistingPreferencesKeepTheirSettingsWhenDashboardOptionsAreAdded() throws {
+        let legacy = Data(#"{"cpu":false,"memory":true,"network":false,"weather":false,"temperature":true,"automaticLocation":false,"interval":5}"#.utf8)
+        var preferences = Preferences.load(legacy)
+        XCTAssertFalse(preferences.cpu)
+        XCTAssertFalse(preferences.weather)
+        XCTAssertEqual(preferences.interval, 5)
+        let dashboard = preferences.dashboard
+        XCTAssertTrue(dashboard.showsCPUStatus && dashboard.showsMemoryStatus && dashboard.showsThermalStatus)
+        XCTAssertTrue(dashboard.memoryDetails && dashboard.thermalDetails && dashboard.networkTotals)
+        XCTAssertTrue(dashboard.cpuHistory && dashboard.memoryHistory && dashboard.networkHistory)
+        XCTAssertTrue(preferences.onDemand)
+        preferences.onDemand = false
+        preferences.dashboard.memoryHistory = false
+        let reloaded = Preferences.load(try XCTUnwrap(preferences.persistedData))
+        XCTAssertFalse(reloaded.cpu)
+        XCTAssertFalse(reloaded.onDemand)
+        XCTAssertFalse(reloaded.dashboard.memoryHistory)
+        XCTAssertTrue(reloaded.dashboard.cpuHistory)
+    }
+
+    func testMetricHistoryKeepsOneHourAndBreaksLinesAcrossMissingSamples() {
+        var history = MetricHistory()
+        history.record(10, at: 1, maximumGap: 10)
+        history.record(nil, at: 4, maximumGap: 10)
+        history.record(20, at: 7, maximumGap: 10)
+        XCTAssertEqual(history.points.map(\.segment), [0, 1])
+        history.record(30, at: 3602, maximumGap: 10)
+        XCTAssertEqual(history.points.map(\.value), [20, 30])
+        XCTAssertEqual(history.points.map(\.segment), [1, 2])
+        history.record(40, at: 5, maximumGap: 10)
+        XCTAssertEqual(history.points.map(\.value), [40])
+    }
+
     func testWeatherImagesPreserveTheirConditionColors() throws {
         for code in WeatherSecurity.validCodes {
             for isDay in [true, false] {
@@ -221,6 +254,8 @@ final class TopBarTests {
 struct TestRunner {
     static func main() async throws {
         let tests = TopBarTests()
+        try tests.testExistingPreferencesKeepTheirSettingsWhenDashboardOptionsAreAdded()
+        tests.testMetricHistoryKeepsOneHourAndBreaksLinesAcrossMissingSamples()
         try tests.testWeatherImagesPreserveTheirConditionColors()
         tests.testWeatherEndpointsRejectUntrustedDestinations()
         try tests.testWeatherResponsePolicyAndStreamingLimit()
@@ -239,7 +274,7 @@ struct TestRunner {
         try tests.testWeatherPayloadAndCacheRoundTrip()
         try tests.testLiveSystemReadersReturnValidValues()
         guard failures == 0 else { exit(1) }
-        print("PASS: 17 checks covering weather colors, malicious inputs, endpoint/redirect/size policy, location privacy, uninstall scope, screen margins, metrics and cache handling.")
+        print("PASS: 19 checks covering weather colors, malicious inputs, endpoint/redirect/size policy, location privacy, uninstall scope, screen margins, metrics, dashboard preference migration, chart history and cache handling.")
         if CommandLine.arguments.contains("--live-weather") {
             let location = WeatherLocation(id: 1, name: "Test location", latitude: 0, longitude: 0, country: nil, admin1: nil)
             let weather = try await WeatherAPI.weather(at: location)

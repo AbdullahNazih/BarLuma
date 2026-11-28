@@ -23,16 +23,23 @@ struct NetworkCounters {
     let timestamp: TimeInterval
 
     func rates(since old: NetworkCounters) -> (download: Double, upload: Double)? {
+        guard let bytes = bytes(since: old) else { return nil }
         let elapsed = timestamp - old.timestamp
-        guard interface == old.interface, elapsed > 0, received >= old.received, sent >= old.sent else { return nil }
-        return (Double(received - old.received) * 8 / elapsed / 1_000_000,
-                Double(sent - old.sent) * 8 / elapsed / 1_000_000)
+        return (Double(bytes.received) * 8 / elapsed / 1_000_000,
+                Double(bytes.sent) * 8 / elapsed / 1_000_000)
+    }
+
+    func bytes(since old: NetworkCounters) -> (received: UInt64, sent: UInt64)? {
+        guard interface == old.interface, timestamp > old.timestamp,
+              received >= old.received, sent >= old.sent else { return nil }
+        return (received - old.received, sent - old.sent)
     }
 }
 
 struct MemoryReading {
     let used: UInt64
     let total: UInt64
+    var compressed: UInt64 = 0
     var percent: Double { total > 0 ? min(100, Double(used) / Double(total) * 100) : 0 }
 }
 
@@ -64,7 +71,30 @@ enum SystemMetrics {
         // App memory (internal minus purgeable), wired memory, and physical compressor pages.
         let app = UInt64(info.internal_page_count) - min(UInt64(info.internal_page_count), UInt64(info.purgeable_count))
         let pages = app + UInt64(info.wire_count) + UInt64(info.compressor_page_count)
-        return MemoryReading(used: pages * UInt64(vm_kernel_page_size), total: ProcessInfo.processInfo.physicalMemory)
+        return MemoryReading(used: pages * UInt64(vm_kernel_page_size), total: ProcessInfo.processInfo.physicalMemory,
+                             compressed: UInt64(info.compressor_page_count) * UInt64(vm_kernel_page_size))
+    }
+
+    static func swapUsed() -> UInt64? {
+        var usage = xsw_usage()
+        var size = MemoryLayout.size(ofValue: usage)
+        guard sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0,
+              size == MemoryLayout.size(ofValue: usage) else { return nil }
+        return usage.xsu_used
+    }
+
+    static func memoryPressure() -> MemoryPressure? {
+        var level: Int32 = 0
+        var size = MemoryLayout.size(ofValue: level)
+        guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0,
+              size == MemoryLayout.size(ofValue: level) else { return nil }
+        // XNU exports the same bit values used by the Dispatch memory pressure source.
+        switch UInt(UInt32(bitPattern: level)) {
+        case DispatchSource.MemoryPressureEvent.normal.rawValue: return .normal
+        case DispatchSource.MemoryPressureEvent.warning.rawValue: return .elevated
+        case DispatchSource.MemoryPressureEvent.critical.rawValue: return .critical
+        default: return nil
+        }
     }
 
     static func network() -> NetworkCounters? {
