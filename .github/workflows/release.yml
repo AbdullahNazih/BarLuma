@@ -4,8 +4,11 @@ on:
 permissions:
   contents: read
 jobs:
+  verify:
+    if: github.ref_protected && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    uses: ./.github/workflows/ci.yml
   release:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: verify
     environment: release
     runs-on: macos-15
     timeout-minutes: 45
@@ -13,11 +16,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Test before loading signing credentials
-        run: |
-          zsh scripts/test.sh
-          zsh scripts/build.sh
-          BARLUMA_REQUIRE_NETWORK=1 zsh scripts/sandbox-smoke.sh
       - name: Sign, notarize, staple and verify
         env:
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}

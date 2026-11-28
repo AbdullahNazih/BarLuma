@@ -36,7 +36,7 @@ Click any reading to open the dashboard. Turn each module on or off, drag the da
 
 ![Weather icons in dark and light appearance](assets/weather-colors.png)
 
-Optional **Open at login** keeps BarLuma ready when you sign in. Refresh speed is adjustable, sampling pauses during sleep, and Low Power Mode slows updates. Battery impact depends on your settings and usage.
+Optional **Open at login** keeps BarLuma ready when you sign in. On-demand mode pauses background polling by default. Refresh speed is adjustable, sampling pauses during sleep, and Low Power Mode slows updates. Battery impact depends on your settings and usage.
 
 ## Private by design
 

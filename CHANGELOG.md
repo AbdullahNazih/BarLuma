@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — Unreleased
+
+* Optional dashboard summaries, memory details, thermal status, daily traffic totals and one-hour history are enabled by default. Saved preferences still take precedence.
+* On-demand mode pauses background sampling and weather checks when the dashboard is closed. On-demand mode samples at most every 10 seconds, offers 30- and 60-second intervals, and pauses when the display sleeps. Each dashboard option and on-demand mode can be switched off.
+* CI now verifies the dashboard’s idle behavior and sandboxed readings. The signing job requires successful preflight checks on the protected default branch.
+
 ## 1.1.1 — 31 October 2026
 
 * Colored weather icons in the menu bar, dashboard and Settings: yellow sun, silver-gray moon/clouds, blue rain and cyan snow.

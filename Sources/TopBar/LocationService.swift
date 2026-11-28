@@ -5,27 +5,35 @@ import Combine
 @MainActor
 final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate, ObservableObject {
     @Published private(set) var status = "Uses an approximate location for local weather."
-    private let manager = CLLocationManager()
-    private let geocoder = CLGeocoder()
-    private var enabled = false
+    private lazy var manager: CLLocationManager = {
+        let manager = CLLocationManager()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        return manager
+    }()
+    private var geocoder: CLGeocoder?
+    private var geocodeRequestID: UUID?
+    private(set) var isEnabled = false
     private var requesting = false
     private var lastFix: Date?
     var onLocation: ((WeatherLocation) -> Void)?
 
-    override init() {
-        super.init()
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
-    }
-
-    func configure(enabled: Bool) {
-        self.enabled = enabled
-        if enabled { request() }
-        else { manager.stopUpdatingLocation(); geocoder.cancelGeocode(); requesting = false }
+    func configure(enabled: Bool, requestImmediately: Bool = true) {
+        guard isEnabled != enabled else { return }
+        isEnabled = enabled
+        if enabled {
+            if requestImmediately { request() }
+        } else {
+            manager.stopUpdatingLocation()
+            geocoder?.cancelGeocode()
+            geocoder = nil
+            geocodeRequestID = nil
+            requesting = false
+        }
     }
 
     func request(force: Bool = false) {
-        guard enabled, !requesting else { return }
+        guard isEnabled, !requesting else { return }
         if !force, let lastFix, Date().timeIntervalSince(lastFix) < 21_600 { return }
         switch manager.authorizationStatus {
         case .notDetermined:
@@ -43,13 +51,13 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard enabled else { return }
+        guard isEnabled else { return }
         request()
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         requesting = false
-        guard enabled, let fix = locations.last, fix.horizontalAccuracy >= 0,
+        guard isEnabled, let fix = locations.last, fix.horizontalAccuracy >= 0,
               fix.horizontalAccuracy.isFinite, CLLocationCoordinate2DIsValid(fix.coordinate),
               abs(fix.timestamp.timeIntervalSinceNow) < 600 else { return }
         lastFix = Date()
@@ -59,9 +67,17 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
         let id = Int((latitude + 90) * 100) * 36_001 + Int((longitude + 180) * 100)
         status = "Automatic location is up to date."
         onLocation?(.init(id: id, name: "Current location", latitude: latitude, longitude: longitude, country: nil, admin1: nil))
+        geocoder?.cancelGeocode()
+        let geocoder = CLGeocoder()
+        self.geocoder = geocoder
+        let requestID = UUID()
+        geocodeRequestID = requestID
         geocoder.reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude)) { [weak self] placemarks, _ in
             Task { @MainActor in
-                guard let self, self.enabled, let place = placemarks?.first else { return }
+                guard let self, self.geocodeRequestID == requestID, self.isEnabled else { return }
+                self.geocoder = nil
+                self.geocodeRequestID = nil
+                guard let place = placemarks?.first else { return }
                 let location = WeatherLocation(id: id, name: place.locality ?? place.name ?? "Current location",
                                                latitude: latitude, longitude: longitude, country: place.country, admin1: place.administrativeArea)
                 if location.isValid { self.onLocation?(location) }

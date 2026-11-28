@@ -11,9 +11,19 @@ struct Preferences: Codable {
     }
     var interval: Double = 3
     var location: WeatherLocation?
+    private var onDemandSetting: Bool?
+    var onDemand: Bool {
+        get { onDemandSetting ?? true }
+        set { onDemandSetting = newValue }
+    }
+    private var dashboardSettings: DashboardPreferences?
+    var dashboard: DashboardPreferences {
+        get { dashboardSettings ?? DashboardPreferences() }
+        set { dashboardSettings = newValue }
+    }
 
     mutating func sanitize() {
-        if ![2.0, 3.0, 5.0, 10.0].contains(interval) { interval = 3 }
+        if ![2.0, 3.0, 5.0, 10.0, 30.0, 60.0].contains(interval) { interval = 3 }
         if location?.isValid == false { location = nil }
     }
 

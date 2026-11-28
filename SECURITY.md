@@ -42,13 +42,13 @@ Environment secrets:
 * `APPLE_ID`: Apple account used for notarization.
 * `APPLE_APP_SPECIFIC_PASSWORD`: app-specific password for notarization, not the Apple account password.
 
-The manual **Signed and notarized release** workflow runs only against the default branch. It tests before loading secrets, creates an isolated temporary keychain with restricted file permissions, and deletes it on exit. It uploads only the notarized ZIP and checksum as a short-lived Actions artifact. Publishing that verified artifact as a GitHub Release is a separate maintainer action. Do not put secrets in workflow inputs, PR text, command tracing, artifacts or source files.
+The manual **Signed and notarized release** workflow runs only against the protected default branch. A separate job runs the shared CI preflight without signing credentials. After it passes, the release job enters the signing environment, creates an isolated temporary keychain with restricted file permissions, and deletes it on exit. It uploads only the notarized ZIP and checksum as a short-lived Actions artifact. Publishing that verified artifact as a GitHub Release is a separate maintainer action. Do not put secrets in workflow inputs, PR text, command tracing, artifacts or source files.
 
 For a local public release, configure a `notarytool` keychain profile, export `TOPBAR_NOTARY_PROFILE`, `TOPBAR_SIGNING_IDENTITY` and `APPLE_TEAM_ID`, and run `zsh scripts/release.sh`. See [Apple's notarization documentation](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
 ## Verification and limitations
 
-Run `zsh scripts/test.sh`, `zsh scripts/build.sh`, and `zsh scripts/sandbox-smoke.sh`. The smoke test uses a known-readable, non-sensitive fixture outside the container to check denial, and verifies CPU/RAM access. Set `BARLUMA_REQUIRE_NETWORK=1` on a connected Mac to require network counter access as well. `zsh scripts/test.sh --live-weather` optionally checks the real API using fixed non-personal test inputs.
+Run `zsh scripts/test.sh`, `zsh scripts/build.sh`, and `zsh scripts/sandbox-smoke.sh`. The smoke test uses a known-readable, non-sensitive fixture outside the container to check denial, and verifies CPU, RAM, memory pressure and swap access. It also checks that on-demand mode starts idle and stops polling and automatic weather when the dashboard closes. Set `BARLUMA_REQUIRE_NETWORK=1` on a connected Mac to require network counter access as well. `zsh scripts/test.sh --live-weather` optionally checks the real API using fixed non-personal test inputs.
 
 Current checks are not an independent penetration test. A new release should also be tested on clean user accounts, supported macOS releases, Intel and Apple silicon hardware, and with location denied/offline/sleep/wake/login-item/uninstall scenarios. The local build cannot validate the Apple notarization path without your credentials. Never work around a failed release check by disabling Gatekeeper, SIP, TLS validation, sandboxing or Hardened Runtime.
 

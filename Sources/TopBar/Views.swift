@@ -5,6 +5,11 @@ enum DisplayFormat {
         guard let value else { return "—" }
         return value.formatted(.number.precision(.fractionLength(value >= 100 ? 0 : 1)))
     }
+    static func bytes(_ value: UInt64?) -> String {
+        guard let value else { return "Unavailable" }
+        return ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .file)
+    }
+
     static func percent(_ value: Double?) -> String { value.map { "\(Int($0.rounded()))%" } ?? "—" }
 }
 
@@ -24,20 +29,68 @@ struct DashboardView: View {
                 Spacer()
                 Label("LIVE", systemImage: "circle.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(mint)
             }
-            Text("A little insight. Right at the top.").font(.subheadline).foregroundStyle(.secondary)
+            if model.preferences.dashboard.showsSummary {
+                DeviceStatusView(model: model)
+            } else {
+                Text("A little insight. Right at the top.").font(.subheadline).foregroundStyle(.secondary)
+            }
             VStack(spacing: 0) {
                 MetricRow(title: "Network", symbol: "arrow.up.arrow.down", detail: "↓ \(DisplayFormat.rate(model.download))  ↑ \(DisplayFormat.rate(model.upload)) Mbps", enabled: $model.preferences.network)
+                if model.preferences.dashboard.networkTotals || model.preferences.dashboard.networkHistory {
+                    detailGroup {
+                        if model.preferences.dashboard.networkTotals {
+                            if let totals = model.networkTotals {
+                                Text("Today · ↓ \(DisplayFormat.bytes(totals.received))  ↑ \(DisplayFormat.bytes(totals.sent))")
+                                Text("Traffic observed while BarLuma was monitoring.").foregroundStyle(.secondary)
+                            } else {
+                                Text("Waiting for network totals…").foregroundStyle(.secondary)
+                            }
+                        }
+                        if model.preferences.dashboard.networkHistory {
+                            HistoryDisclosure(title: "Network history · last hour", history: model.downloadHistory, upload: model.uploadHistory)
+                        }
+                    }
+                }
                 Divider().padding(.leading, 42)
                 MetricRow(title: "CPU", symbol: "cpu", detail: DisplayFormat.percent(model.cpu), enabled: $model.preferences.cpu)
+                if model.preferences.dashboard.cpuHistory {
+                    detailGroup { HistoryDisclosure(title: "CPU history · last hour", history: model.cpuHistory) }
+                }
                 Divider().padding(.leading, 42)
                 MetricRow(title: "Memory", symbol: "memorychip", detail: DisplayFormat.percent(model.memory?.percent), enabled: $model.preferences.memory)
+                if model.preferences.dashboard.memoryDetails || model.preferences.dashboard.memoryHistory {
+                    detailGroup {
+                        if model.preferences.dashboard.memoryDetails {
+                            Text("Memory pressure · \(model.memoryPressure?.rawValue ?? "Unavailable")")
+                            Text("RAM used · \(DisplayFormat.bytes(model.memory?.used)) / \(DisplayFormat.bytes(model.memory?.total))")
+                            Text("Compressed · \(DisplayFormat.bytes(model.memory?.compressed))")
+                            Text("Swap used · \(DisplayFormat.bytes(model.swapUsed))")
+                        }
+                        if model.preferences.dashboard.memoryHistory {
+                            HistoryDisclosure(title: "Memory history · last hour", history: model.memoryHistory)
+                        }
+                    }
+                }
                 Divider().padding(.leading, 42)
                 MetricRow(title: "Weather", symbol: model.weatherCondition?.symbol ?? "cloud", detail: weatherDetail, enabled: $model.preferences.weather, usesWeatherPalette: true)
             }
             .padding(.horizontal, 12).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+            if model.preferences.dashboard.thermalDetails {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Thermal status · \(model.thermalState?.dashboardDescription ?? "Measuring…")", systemImage: "thermometer.medium")
+                        .font(.subheadline.weight(.medium))
+                    if let detail = model.thermalState?.dashboardExplanation {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+            }
             HStack(spacing: 6) {
                 Image(systemName: "leaf")
-                Text(model.lowPower ? "Low Power Mode · updates every \(Int(model.effectiveInterval))s" : "Updates every \(Int(model.effectiveInterval))s · weather every 15m")
+                Text(model.preferences.onDemand
+                     ? "On demand · updates every \(Int(model.effectiveInterval))s while open"
+                     : "Live readings every \(Int(model.effectiveInterval))s")
             }.font(.caption).foregroundStyle(.secondary)
             if model.preferences.weather {
                 Link("Weather data by Open-Meteo", destination: URL(string: "https://open-meteo.com/")!).font(.caption)
@@ -52,6 +105,14 @@ struct DashboardView: View {
             }.buttonStyle(.plain).font(.subheadline)
         }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func detailGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 5, content: content)
+            .font(.caption.monospacedDigit())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 37)
+            .padding(.bottom, 12)
     }
 
     private var weatherDetail: String {
@@ -115,6 +176,35 @@ struct SettingsView: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    sectionTitle("DASHBOARD", subtitle: "Choose what to see and when BarLuma should refresh.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("On-demand mode", isOn: $model.preferences.onDemand).tint(mint)
+                        Text("Pauses background monitoring. Open the dashboard for fresh readings. History and totals only collect while it’s open.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle("Device status summary", isOn: $model.preferences.dashboard.summary)
+                        if model.preferences.dashboard.summary {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Toggle("Sustained CPU load", isOn: $model.preferences.dashboard.cpuStatus)
+                                Toggle("Memory pressure", isOn: $model.preferences.dashboard.memoryStatus)
+                                Toggle("Thermal status", isOn: $model.preferences.dashboard.thermalStatus)
+                            }.padding(.leading, 16)
+                        }
+                        Divider()
+                        Toggle("Memory details and swap", isOn: $model.preferences.dashboard.memoryDetails)
+                        Toggle("Thermal details", isOn: $model.preferences.dashboard.thermalDetails)
+                        Toggle("Daily network totals", isOn: $model.preferences.dashboard.networkTotals)
+                        Divider()
+                        Toggle("CPU history", isOn: $model.preferences.dashboard.cpuHistory)
+                        Toggle("Memory history", isOn: $model.preferences.dashboard.memoryHistory)
+                        Toggle("Network history", isOn: $model.preferences.dashboard.networkHistory)
+                        Text("History stays in memory for up to an hour. Turning a history switch off clears its graph.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .tint(mint).padding(16)
+                    .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16))
+
                     sectionTitle("YOUR MENU BAR", subtitle: "Choose the information you want to see.")
                     VStack(spacing: 0) {
                         MetricRow(title: "Download & upload", symbol: "arrow.up.arrow.down", detail: "↓ \(DisplayFormat.rate(model.download))  ↑ \(DisplayFormat.rate(model.upload)) Mbps", enabled: $model.preferences.network)
@@ -133,7 +223,7 @@ struct SettingsView: View {
                             if model.preferences.automaticLocation {
                                 Text(locationService.status).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                 HStack {
-                                    Button("Update location") { locationService.request(force: true) }
+                                    Button("Update location") { model.requestLocation() }
                                     Button("Location Services…") {
                                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
                                     }
@@ -184,14 +274,20 @@ struct SettingsView: View {
                         HStack {
                             Label("Refresh interval", systemImage: "timer")
                             Spacer()
-                            Picker("Refresh interval", selection: $model.preferences.interval) {
-                                Text("2 seconds").tag(2.0); Text("3 seconds").tag(3.0)
-                                Text("5 seconds").tag(5.0); Text("10 seconds").tag(10.0)
+                            Picker("Refresh interval", selection: refreshInterval) {
+                                if !model.preferences.onDemand {
+                                    Text("2 seconds").tag(2.0)
+                                    Text("3 seconds").tag(3.0)
+                                    Text("5 seconds").tag(5.0)
+                                }
+                                Text("10 seconds").tag(10.0)
+                                Text("30 seconds").tag(30.0)
+                                Text("60 seconds").tag(60.0)
                             }.labelsHidden().frame(width: 145)
                         }
                         Toggle("Open at login", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) })).tint(mint)
                         if let error = model.loginError { Text(error).font(.caption).foregroundStyle(.secondary) }
-                        Label("Pauses during sleep. Slows to 10 seconds in Low Power Mode.", systemImage: "leaf").font(.caption).foregroundStyle(.secondary)
+                        Label("Pauses when the Mac or display sleeps. Low Power Mode updates at most every 10 seconds.", systemImage: "leaf").font(.caption).foregroundStyle(.secondary)
                     }.padding(16).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16))
                     Text("Mbps = megabits per second. Network shows traffic through your active connection, including local network traffic. RAM includes app, wired and compressed memory.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -208,6 +304,12 @@ struct SettingsView: View {
             }.padding(.horizontal, 26).padding(.vertical, 14)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .onDisappear { searchTask?.cancel(); searchTask = nil; searching = false }
+    }
+
+    private var refreshInterval: Binding<Double> {
+        Binding(get: {
+            model.preferences.onDemand ? max(10, model.preferences.interval) : model.preferences.interval
+        }, set: { model.preferences.interval = $0 })
     }
 
     private var memoryDetail: String {

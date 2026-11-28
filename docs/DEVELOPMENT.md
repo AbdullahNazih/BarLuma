@@ -21,7 +21,7 @@ Each module has its own on/off switch. Click a reading to open the movable dashb
 
 ### Single-file preview installer
 
-For a local preview, run `zsh scripts/package-preview.sh` to produce `dist/BarLuma-1.1.1-preview.pkg`. Double-click that file and follow macOS Installer's prompts. It installs the universal Apple silicon/Intel app into **your `~/Applications` folder**. Open BarLuma from Spotlight or that folder after installation. No Terminal commands are needed by the installer user, and there is no license-acceptance screen or install script.
+For a local preview, run `zsh scripts/package-preview.sh` to produce the versioned `dist/BarLuma-<version>-preview.pkg`. Double-click that file and follow macOS Installer's prompts. It installs the universal Apple silicon/Intel app into **your `~/Applications` folder**. Open BarLuma from Spotlight or that folder after installation. No Terminal commands are needed by the installer user, and there is no license-acceptance screen or install script.
 
 This package is **unsigned and not notarized**. macOS may warn or block it; packaging does not change its trust status. It is a development preview, not the future verified public distribution build. The installer does not alter Gatekeeper or other security settings. It records a standard macOS package receipt; those OS-managed receipts may remain after app uninstall.
 
@@ -50,17 +50,17 @@ To keep your local build installed, quit it, move it to Applications, and reopen
 
 BarLuma uses native Apple frameworks, no third-party package dependencies, no runtime shell commands, no analytics and no server component. App Sandbox permits only outbound networking, location with permission, and explicitly selected files for uninstall. The weather client uses fixed HTTPS endpoints, refuses redirects, caps decoded responses at 128 KiB and validates external/cached values.
 
-The included GitHub CI workflow runs functional/adversarial checks, builds the sandboxed application and verifies both its signing protections and sandbox isolation. It uses read-only permissions, pinned Action commits and no signing secrets. No ad-hoc build artifacts are uploaded by PR CI.
+The GitHub CI workflow runs functional and adversarial checks, builds the sandboxed application, verifies signing and isolation, exercises on-demand mode, and inspects the preview installer. It uses read-only permissions, pinned Action commits and no signing secrets. No ad-hoc build artifacts are uploaded by PR CI.
 
-A separate **manual** release workflow is provided for later use with an Apple Developer account. It requires Developer ID credentials, builds arm64 and Intel binaries, signs with Hardened Runtime, notarizes with Apple, staples the ticket, checks Gatekeeper and produces a versioned ZIP with a SHA-256 checksum. Missing credentials or failed checks stop the release. It does not run automatically when you push source or open a pull request.
+A separate **manual** release workflow runs the same preflight on the protected default branch before entering the signing environment. It is intended for use with an Apple Developer account. It requires Developer ID credentials, builds arm64 and Intel binaries, signs with Hardened Runtime, notarizes with Apple, staples the ticket, checks Gatekeeper and produces a versioned ZIP with a SHA-256 checksum. Missing credentials or failed checks stop the release. It does not run automatically when you push source or open a pull request.
 
 Read [SECURITY.md](../SECURITY.md) for reporting, repository protection, release environment setup, threat boundaries and test limitations. Credentials are intentionally absent. The Apple notarization path cannot be verified until you supply your own Developer ID/account. No security certification or guarantee is claimed.
 
 ## Weather and privacy
 
-Automatic location is the default. Allow location in the macOS prompt, or select a fixed city in Settings. The app requests a coarse one-shot location on launch and at most every six hours while weather is active, or when you choose Update location. Coordinates are rounded to two decimal places before being sent to Open-Meteo for weather and Apple for a city label. Automatic locations and automatic weather responses stay in memory and are not saved to preferences.
+Automatic location is the default. Allow location in the macOS prompt, or select a fixed city in Settings. When weather is active, the app requests a coarse one-shot location at most every six hours, or when you choose Update location. With on-demand mode on, automatic location and weather run only while the dashboard is open. Coordinates are rounded to two decimal places before being sent to Open-Meteo for weather and Apple for a city label. Automatic locations and automatic weather responses stay in memory and are not saved to preferences.
 
-Turning off automatic location clears that location; search and select a city for fixed-city weather. A manually selected city and its latest weather response are saved locally inside the sandbox. Weather refreshes every 15 minutes, handles offline errors, and marks old data unavailable. Turning weather off stops weather/location work and clears the persisted response cache. See [PRIVACY.md](../PRIVACY.md), also available in About.
+Turning off automatic location clears that location; search and select a city for fixed-city weather. A manually selected city and its latest weather response are saved locally inside the sandbox. Weather refreshes every 15 minutes in continuous mode or on opening the dashboard if due in on-demand mode. It handles offline errors and marks old data unavailable. Turning weather off stops weather/location work and clears the persisted response cache. See [PRIVACY.md](../PRIVACY.md), also available in About.
 
 Weather data by [Open-Meteo](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The public API is free for noncommercial use and needs no key. Enterprise deployment may require separate commercial provider access. The app's enterprise license does not override the provider's terms.
 
@@ -70,7 +70,7 @@ Network readings use 64-bit byte counters on the primary physical connection, in
 
 CPU is utilization across all cores, normalized to 100%. RAM includes app, wired and compressed memory and excludes purgeable caches; readings may differ slightly from Activity Monitor.
 
-One coalescible timer samples enabled local metrics every 3 seconds by default. Choose 2, 3, 5 or 10 seconds. Disabled modules are not sampled. The timer is removed when all local modules are off. Sampling pauses during sleep and resets baselines on wake. Low Power Mode uses at least a 10-second interval. Hidden dashboard, Settings and About views are released. Battery impact depends on settings and use; zero impact is not promised.
+On-demand mode starts with no metric timer, weather timer, or active location service. While the dashboard is open, one coalescible timer samples enabled local metrics every 10 seconds by default. On-demand mode offers 10, 30 or 60 seconds. Continuous mode adds 2, 3 and 5 seconds. Disabled modules are not sampled. The timer is removed when all local modules are off. Sampling pauses during Mac or display sleep and resets baselines on wake. Low Power Mode uses at least a 10-second interval. Hidden dashboard, Settings and About views are released. Battery impact depends on settings and use; zero impact is not promised.
 
 ## Uninstall
 
@@ -80,7 +80,7 @@ The app unregisters its login item, stops work, moves app-owned caches/support f
 
 ## Verification and contributing
 
-`zsh scripts/test.sh` runs seventeen checks including weather icon colors, malicious numeric inputs, endpoint/redirect/response-size policy, location persistence, uninstall authorization, display placement, metric calculations and real macOS metric readers. `zsh scripts/sandbox-smoke.sh` checks CPU/RAM access and denial of a known-readable file outside the sandbox; use `BARLUMA_REQUIRE_NETWORK=1` on a connected Mac to also require network counter access.
+`zsh scripts/test.sh` runs nineteen checks including weather icon colors, malicious numeric inputs, endpoint/redirect/response-size policy, location persistence, uninstall authorization, display placement, metric calculations and real macOS metric readers. `zsh scripts/sandbox-smoke.sh` checks local CPU, RAM, memory pressure and swap access, denial of a known-readable file outside the sandbox, and that opening and closing the dashboard starts and stops work; use `BARLUMA_REQUIRE_NETWORK=1` on a connected Mac to also require network counter access.
 
 The optional `zsh scripts/test.sh --live-weather` validates real weather and city-search responses with fixed, non-personal inputs. Tests do not replace independent review or clean-machine testing on all supported systems. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
